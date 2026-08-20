@@ -1,0 +1,829 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MyFinancePal</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600;700&display=swap');
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Inter', system-ui, sans-serif; background: #FAF6F0; color: #3A3A38; }
+  .serif { font-family: 'Fraunces', Georgia, serif; }
+  .card { background:#fff; border-radius:20px; box-shadow:0 1px 3px rgba(58,58,56,.06), 0 8px 26px rgba(58,58,56,.045); }
+  .p { background:#6B8A6B; color:#fff; border:none; cursor:pointer; transition:all .15s ease; }
+  .p:hover { background:#5a745a; transform:translateY(-1px); }
+  .g { background:transparent; border:1px solid #E5E0D8; cursor:pointer; transition:all .15s ease; color:#3A3A38; }
+  .g:hover { background:#FAF6F0; }
+  input, select { font-family:'Inter',sans-serif; }
+  input:focus, select:focus { outline:2px solid #8FA98F; outline-offset:1px; }
+  .in { animation:in .3s ease; }
+  @keyframes in { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:translateY(0)} }
+  .pop { animation:pop .4s cubic-bezier(.2,.9,.3,1.3); }
+  @keyframes pop { 0%{transform:scale(.85);opacity:0} 100%{transform:scale(1);opacity:1} }
+  .row:hover { background:#FBFAF7; }
+  .day:hover { background:#FAF6F0; }
+  .qa:hover { border-color:#8FA98F; transform:translateY(-2px); }
+  ::-webkit-scrollbar{width:8px} ::-webkit-scrollbar-thumb{background:#E5E0D8;border-radius:8px}
+  @media (max-width:820px){ .split{grid-template-columns:1fr !important} }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useMemo } = React;
+
+const C = {
+  cream: "#FAF6F0", creamDeep: "#F3ECE1", sage: "#8FA98F", sageDark: "#6B8A6B",
+  blue: "#7C93A8", blush: "#E8C4C0", blushDark: "#BE8783", gold: "#C9A66B",
+  ink: "#3A3A38", inkSoft: "#6B6B67", line: "#E5E0D8",
+};
+
+// Simple text/emoji icon set — no external icon library needed
+function Icon({ name, size = 15, color }) {
+  const style = { fontSize: size, lineHeight: 1, color: color || "currentColor", display: "inline-block" };
+  const map = {
+    plus: "+", x: "×", chevronLeft: "‹", chevronRight: "›", arrowRight: "→",
+    heart: "♥", search: "🔍", book: "📖", calendar: "📅", home: "🏠",
+    check: "✓", target: "🎯", flame: "🔥", party: "🎉", coffee: "☕",
+    car: "🚗", cart: "🛒", zap: "⚡", trash: "🗑", award: "🏅",
+    sparkles: "✨", bulb: "💡", up: "📈", down: "📉",
+  };
+  return <span style={style}>{map[name] || ""}</span>;
+}
+
+const INCOME_CATEGORIES = ["Paycheck", "Side work", "Rent money in", "Gift", "Something else"];
+const EXPENSE_CATEGORIES = ["Home", "Food", "Getting around", "Bills", "Paying off debt", "Fun", "Saving", "Something else"];
+const CAT_COLOR = {
+  Home: "#8FA98F", Food: "#E8C4C0", "Getting around": "#7C93A8", Bills: "#C9A66B",
+  "Paying off debt": "#A98F98", Fun: "#8FB4C9", Saving: "#6B8A6B", "Something else": "#B8B2A6",
+};
+const QUICK_ADD = [
+  { label: "Coffee", icon: "coffee", type: "expense", category: "Food", amount: 6 },
+  { label: "Groceries", icon: "cart", type: "expense", category: "Food", amount: 60 },
+  { label: "Gas", icon: "car", type: "expense", category: "Getting around", amount: 40 },
+  { label: "Paycheck", icon: "zap", type: "income", category: "Paycheck", amount: 0 },
+];
+const TIPS = [
+  { title: "Pay yourself first", body: "The moment money comes in, move a set amount into savings before anything else. You stop needing willpower when the decision already happened." },
+  { title: "Things that feed you vs. things that eat", body: "Some things you own put money back in your pocket. Others quietly take it out every month. Knowing which is which changes how you shop.", from: "A core idea in Robert Kiyosaki's work" },
+  { title: "A cushion beats a bargain", body: "Before chasing big returns, keep a little cash set aside for surprises. It is not about growing money. It is about never getting cornered." },
+  { title: "Start with a small emergency fund", body: "Dave Ramsey's advice to people starting out is to park a modest amount of cash, around a thousand dollars, before anything else. It is a buffer so the next flat tire does not become the next credit card balance.", from: "Dave Ramsey's first Baby Step" },
+  { title: "Knock out the smallest debt first", body: "Ramsey suggests lining up debts from smallest balance to largest and attacking the smallest one hard while paying minimums on the rest. The math slightly favors the highest interest rate instead, but the quick wins keep people going.", from: "Dave Ramsey's debt snowball" },
+  { title: "Not all debt behaves the same", body: "Money borrowed to buy something that earns is different from money borrowed to buy something that shrinks in value. Kiyosaki is comfortable borrowing to buy earning assets while Ramsey argues against nearly all debt. Reasonable people land differently here." },
+  { title: "Your house is not your retirement plan", body: "Kiyosaki pushed back on the idea that the home you live in counts as an asset, since it usually takes money out of your pocket every month rather than putting money in.", from: "Robert Kiyosaki" },
+  { title: "Learn to read the numbers", body: "Kiyosaki's argument is that financial trouble is often a literacy problem, not an income problem. People who read a simple statement of what comes in and out make better decisions.", from: "Robert Kiyosaki" },
+  { title: "Live on less than you make", body: "Ramsey says this is the whole game. It sounds too simple to matter. It is also the one rule nobody has ever gotten around.", from: "Dave Ramsey" },
+  { title: "Watch the flow, not just the pile", body: "Someone can look wealthy on paper and still be short every month. What matters day to day is how much comes in versus how much goes out." },
+  { title: "Broke is temporary", body: "Ramsey draws a line between being broke, a situation you pass through, and being poor, a mindset that settles in. The first happens to nearly everyone. The second is worth fighting.", from: "Dave Ramsey" },
+  { title: "Small and steady wins", body: "Ten dollars a week is five hundred and twenty dollars a year. The amount matters less than the fact that it keeps happening." },
+  { title: "Give every dollar a job", body: "Money without a plan tends to wander off. Deciding ahead of time where it goes is most of the work." },
+  { title: "Write it down before you cut it out", body: "Most people guess their spending wrong by about a quarter. Two honest weeks of writing things down usually finds more money than any clever trick." },
+];
+const GLOSSARY = [
+  { term: "Asset", def: "Something you own that has value, or that puts money in your pocket." },
+  { term: "Liability", def: "Something you owe. A loan, a credit card balance, or debt that takes money out over time." },
+  { term: "Equity", def: "What is actually yours once you subtract what you owe from what you own." },
+  { term: "Cash flow", def: "Money moving in and out each month. If more comes in than goes out, it's positive." },
+  { term: "Budget", def: "A plan you make for your money before you spend it, usually month by month." },
+  { term: "Net worth", def: "Everything you own minus everything you owe." },
+  { term: "Emergency fund", def: "Money set aside on purpose for surprises, so a flat tire doesn't turn into debt." },
+  { term: "Interest", def: "What it costs to borrow money, or what you earn for saving it." },
+  { term: "Compound interest", def: "Interest that earns interest. The longer you leave it alone, the faster it grows." },
+  { term: "Principal", def: "The original amount you borrowed or put in, before interest gets added." },
+  { term: "Fixed expense", def: "A cost that stays the same every month, like rent." },
+  { term: "Variable expense", def: "A cost that changes month to month, like groceries." },
+  { term: "Gross income", def: "What you earn before taxes and deductions come out." },
+  { term: "Net income", def: "What actually lands in your account after taxes. Your take home." },
+  { term: "Credit score", def: "A number showing lenders how reliably you've paid back money before." },
+  { term: "APR", def: "The yearly cost of borrowing, written as a percentage." },
+  { term: "Minimum payment", def: "The smallest amount a lender will accept this month. Paying only this keeps you in debt longer." },
+  { term: "Overdraft", def: "Spending more than you have in your account." },
+  { term: "Direct deposit", def: "When pay goes straight into your bank account instead of a check." },
+  { term: "Diversification", def: "Spreading money across different places so one bad outcome doesn't sink everything." },
+  { term: "Liquidity", def: "How fast something turns into cash without losing value." },
+  { term: "Passive income", def: "Money that comes in without active work that month, like rent from a property." },
+  { term: "Return on investment", def: "How much you made compared to what you put in. Often called ROI." },
+  { term: "Depreciation", def: "The loss of value over time." },
+  { term: "Appreciation", def: "When something you own gains value over time." },
+  { term: "Capital expenditure", def: "A big purchase or improvement that lasts years, like a new roof." },
+  { term: "Amortization", def: "Paying off a loan gradually through scheduled payments." },
+  { term: "Escrow", def: "Money held by a third party until certain conditions are met." },
+  { term: "Debit", def: "In bookkeeping, an entry that raises assets/expenses and lowers debts/income." },
+  { term: "Credit", def: "In bookkeeping, an entry that raises debts/income and lowers assets/expenses." },
+];
+const LESSONS = [
+  { title: "What a budget actually is", minutes: 3, content: "A budget is not a punishment and it is not a cage. It is a plan you write for your own money before the month spends it for you.\n\nStart with three lines. What comes in. What has to go out. What is left over.\n\nThat leftover number is the only part you really get to make choices about. You do not need to get it right the first month. You just need to see the truth of where things stand." },
+  { title: "Things that feed you, things that eat", minutes: 3, content: "Some things you own put money in your pocket. Other things take money out.\n\nA room you rent out feeds you. A car payment eats. Even a home you live in, if it costs every month and brings nothing back, behaves like something that eats, even though it may grow in value over the years.\n\nThe habit that builds real security: buy more of the first kind before the second." },
+  { title: "Why writing it down beats guessing", minutes: 2, content: "Almost everyone underestimates their own spending, usually by twenty to thirty percent. Not because they're careless, but because small things don't stick in memory.\n\nTwo weeks of writing down every dollar reveals patterns guessing never will. That's the whole point of this app. Not to grade you, but to show you the truth clearly enough to make a real decision." },
+  { title: "Building your first cushion", minutes: 3, content: "Before investing, before paying extra on debt, most people are better off with a small pile of cash set aside. Even five hundred dollars changes things.\n\nIt's not about earning a return. It's about not putting an emergency on a credit card at twenty five percent interest.\n\nThere's no deadline on this. Slow still counts." },
+  { title: "Talking about money without the shame", minutes: 2, content: "A lot of people carry quiet embarrassment about money, and that embarrassment usually keeps them from learning.\n\nNobody is born knowing this. If you're only figuring it out now, at any age, you are not behind. You are exactly on time for you." },
+  { title: "The trap of the minimum payment", minutes: 3, content: "A credit card bill shows a small number called the minimum payment. It looks like relief. It's usually the most expensive option on the page.\n\nPaying only the minimum can stretch a small balance across years. Anything you pay above it goes straight at the balance. Even twenty extra dollars a month shortens the road considerably." },
+];
+const MILESTONES = [
+  { id: "first", label: "First entry logged", test: s => s.txCount >= 1 },
+  { id: "ten", label: "Ten entries logged", test: s => s.txCount >= 10 },
+  { id: "week", label: "One week streak", test: s => s.streak >= 7 },
+  { id: "positive", label: "Finished a month ahead", test: s => s.balance > 0 && s.txCount >= 5 },
+  { id: "saver", label: "Money set aside", test: s => s.saved > 0 },
+  { id: "goal", label: "First goal reached", test: s => s.goalHit },
+];
+
+// Lightweight built-in charts — no external chart library, so nothing can fail to load
+function BalanceChart({ data }) {
+  if (!data.length) return null;
+  const W = 600, H = 195, padTop = 14, padBottom = 24;
+  const values = data.map(d => d.balance);
+  const min = Math.min(0, ...values), max = Math.max(1, ...values);
+  const range = (max - min) || 1;
+  const xFor = i => data.length === 1 ? W / 2 : (i / (data.length - 1)) * W;
+  const yFor = v => padTop + (1 - (v - min) / range) * (H - padTop - padBottom);
+  const linePts = data.map((d, i) => `${xFor(i)},${yFor(d.balance)}`).join(" ");
+  const areaPts = `0,${yFor(min)} ${linePts} ${W},${yFor(min)}`;
+  const last = data[data.length - 1];
+  return (
+    <div>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ width: "100%", height: H, display: "block" }}>
+        <defs><linearGradient id="bgrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={C.sage} stopOpacity="0.45" /><stop offset="100%" stopColor={C.sage} stopOpacity="0.02" /></linearGradient></defs>
+        <polygon points={areaPts} fill="url(#bgrad)" />
+        <polyline points={linePts} fill="none" stroke={C.sageDark} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
+        <circle cx={xFor(data.length - 1)} cy={yFor(last.balance)} r="5" fill={C.sageDark} />
+      </svg>
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: C.inkSoft, marginTop: 4 }}>
+        <span>{data[0].name}</span><span>{last.name}</span>
+      </div>
+    </div>
+  );
+}
+function DonutChart({ data }) {
+  const total = data.reduce((s, d) => s + d.value, 0);
+  if (!total) return null;
+  const r = 55, cx = 70, cy = 70, circ = 2 * Math.PI * r;
+  let offsetAcc = 0;
+  return (
+    <svg viewBox="0 0 140 140" style={{ width: "100%", maxWidth: 200, height: 160, display: "block", margin: "0 auto" }}>
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke={C.creamDeep} strokeWidth="18" />
+      {data.map((d, i) => {
+        const frac = d.value / total;
+        const dash = frac * circ;
+        const el = (
+          <circle key={i} cx={cx} cy={cy} r={r} fill="none" stroke={d.color} strokeWidth="18"
+            strokeDasharray={`${dash} ${circ - dash}`} strokeDashoffset={-offsetAcc}
+            transform={`rotate(-90 ${cx} ${cy})`} strokeLinecap="butt" />
+        );
+        offsetAcc += dash;
+        return el;
+      })}
+      <text x={cx} y={cy - 3} textAnchor="middle" className="serif" style={{ fontSize: 15, fontWeight: 600, fill: C.ink }}>{money(total)}</text>
+      <text x={cx} y={cy + 14} textAnchor="middle" style={{ fontSize: 9, fill: C.inkSoft }}>spent</text>
+    </svg>
+  );
+}
+function MonthBars({ data }) {
+  const max = Math.max(1, ...data.flatMap(d => [d.In, d.Out]));
+  return (
+    <div style={{ display: "flex", justifyContent: "space-around", alignItems: "flex-end", height: 170, gap: 18, padding: "0 8px" }}>
+      {data.map((d, i) => (
+        <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, flex: 1 }}>
+          <div style={{ display: "flex", alignItems: "flex-end", gap: 4, height: 130 }}>
+            <div title={money(d.In)} style={{ width: 18, height: `${Math.max(3,(d.In/max)*130)}px`, background: C.sage, borderRadius: "6px 6px 0 0" }} />
+            <div title={money(d.Out)} style={{ width: 18, height: `${Math.max(3,(d.Out/max)*130)}px`, background: C.blush, borderRadius: "6px 6px 0 0" }} />
+          </div>
+          <div style={{ fontSize: 11.5, color: C.inkSoft, fontWeight: 600 }}>{d.name}</div>
+        </div>
+      ))}
+      <div style={{ position: "absolute" }} />
+    </div>
+  );
+}
+
+const money = n => n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+const todayKey = () => new Date().toISOString().slice(0, 10);
+
+function demoTransactions() {
+  const now = Date.now(), day = 86400000;
+  const mk = (daysAgo, type, category, amount, note) => ({ id: now - daysAgo * day, type, category, amount, note, date: new Date(now - daysAgo * day).toISOString() });
+  return [
+    mk(38, "income", "Paycheck", 1600, "First half"), mk(36, "expense", "Home", 1200, "Rent"),
+    mk(33, "expense", "Food", 180, "Groceries"), mk(30, "expense", "Bills", 145, "Power and water"),
+    mk(24, "income", "Paycheck", 1600, "Second half"), mk(22, "expense", "Getting around", 85, "Gas"),
+    mk(18, "expense", "Fun", 55, "Movies"), mk(15, "income", "Side work", 400, "Weekend job"),
+    mk(12, "expense", "Food", 210, "Groceries"), mk(9, "expense", "Saving", 300, "Auto transfer"),
+    mk(6, "expense", "Paying off debt", 220, "Card payment"), mk(3, "expense", "Food", 48, "Takeout"),
+    mk(1, "expense", "Getting around", 40, "Gas"),
+  ];
+}
+function encouragementFor({ balance, income, expense, count }) {
+  if (count === 0) return { tone: "calm", msg: "Nothing logged yet, and that is fine. Add one thing whenever you are ready." };
+  const rate = income > 0 ? (income - expense) / income : 0;
+  if (balance >= 0 && rate >= 0.2) return { tone: "good", msg: "You are holding onto a solid share of what came in. That is the habit that changes things." };
+  if (balance >= 0 && rate >= 0.05) return { tone: "good", msg: "More came in than went out. Quiet progress still counts as progress." };
+  if (balance >= 0) return { tone: "steady", msg: "You are staying level. Breaking even while you learn the ropes is a real result." };
+  if (balance > -200) return { tone: "steady", msg: "A little short this stretch. That happens to nearly everyone, and it is fixable." };
+  return { tone: "soft", msg: "This stretch ran tight. Nothing here is a grade. Seeing it clearly is the hard part, and you already did that." };
+}
+
+function Logo({ size = 20 }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
+      <div style={{ width: size + 12, height: size + 12, borderRadius: 11, background: C.sageDark, display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <Icon name="heart" size={size - 5} color="#fff" />
+      </div>
+      <span className="serif" style={{ fontSize: size, fontWeight: 600 }}>MyFinancePal</span>
+    </div>
+  );
+}
+function Section({ title, sub, children, right }) {
+  return (
+    <div style={{ marginBottom: 22 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 14, gap: 10, flexWrap: "wrap" }}>
+        <div><h2 className="serif" style={{ fontSize: 17, fontWeight: 600, margin: 0 }}>{title}</h2>{sub && <div style={{ fontSize: 12.5, color: C.inkSoft, marginTop: 3 }}>{sub}</div>}</div>
+        {right}
+      </div>
+      {children}
+    </div>
+  );
+}
+const inputStyle = { width: "100%", padding: "10px 12px", borderRadius: 10, border: `1px solid ${C.line}`, fontSize: 14, background: "#fff" };
+function Field({ label, children }) {
+  return <div style={{ marginBottom: 14 }}><label style={{ fontSize: 12, fontWeight: 600, color: C.inkSoft, display: "block", marginBottom: 5 }}>{label}</label>{children}</div>;
+}
+function Modal({ title, children, onClose }) {
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(58,58,56,.35)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 60, padding: 16 }}>
+      <div className="card in" onClick={e => e.stopPropagation()} style={{ padding: 26, width: 380, maxWidth: "100%", maxHeight: "90vh", overflowY: "auto" }}>
+        <h3 className="serif" style={{ fontSize: 19, fontWeight: 600, margin: "0 0 18px" }}>{title}</h3>
+        {children}
+      </div>
+    </div>
+  );
+}
+function ModalButtons({ onCancel, onSave, saveLabel }) {
+  return (
+    <div style={{ display: "flex", gap: 10, marginTop: 6 }}>
+      <button onClick={onCancel} className="g" style={{ flex: 1, padding: "11px 0", borderRadius: 10, fontWeight: 600, fontSize: 13 }}>Cancel</button>
+      <button onClick={onSave} className="p" style={{ flex: 1, padding: "11px 0", borderRadius: 10, fontWeight: 600, fontSize: 13 }}>{saveLabel}</button>
+    </div>
+  );
+}
+
+function Onboarding({ onFinish }) {
+  const [step, setStep] = useState(0);
+  const [path, setPath] = useState(null);
+  const [name, setName] = useState("");
+  const Wrap = ({ children }) => (
+    <div style={{ minHeight: "100vh", background: `linear-gradient(165deg, ${C.cream}, ${C.creamDeep})`, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+      <div className="card in" style={{ width: 540, maxWidth: "100%", padding: 40 }}>
+        <div style={{ display: "flex", gap: 6, justifyContent: "center", marginBottom: 28 }}>
+          {[0,1,2,3,4].map(i => <div key={i} style={{ width: i === step ? 22 : 8, height: 8, borderRadius: 99, background: i === step ? C.sageDark : C.line }} />)}
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+  if (step === 0) return (
+    <Wrap>
+      <div style={{ textAlign: "center" }}>
+        <div style={{ display: "flex", justifyContent: "center", marginBottom: 18 }}>
+          <div style={{ width: 62, height: 62, borderRadius: 17, background: C.sageDark, display: "flex", alignItems: "center", justifyContent: "center" }}><Icon name="heart" size={30} color="#fff" /></div>
+        </div>
+        <h1 className="serif" style={{ fontSize: 29, fontWeight: 600, margin: "0 0 12px" }}>Welcome to MyFinancePal</h1>
+        <p style={{ fontSize: 14.5, lineHeight: 1.75, color: C.inkSoft, maxWidth: 400, margin: "0 auto 26px" }}>Money is one of those things everybody is supposed to already understand, and almost nobody was actually taught. If you are figuring it out now, you are not behind. You are right on time.</p>
+        <button onClick={() => setStep(1)} className="p" style={{ padding: "12px 32px", borderRadius: 12, fontSize: 14.5, fontWeight: 600 }}>Let's start</button>
+      </div>
+    </Wrap>
+  );
+  if (step === 1) return (
+    <Wrap>
+      <div style={{ textAlign: "center" }}>
+        <h2 className="serif" style={{ fontSize: 23, fontWeight: 600, margin: "0 0 10px" }}>What should we call you?</h2>
+        <p style={{ fontSize: 13.5, color: C.inkSoft, marginBottom: 22 }}>Just a first name or nickname. You can skip this.</p>
+        <input value={name} onChange={e => setName(e.target.value)} placeholder="Your name" style={{ width: "100%", padding: "12px 14px", borderRadius: 12, border: `1px solid ${C.line}`, fontSize: 15, textAlign: "center", marginBottom: 22 }} />
+        <div style={{ display: "flex", gap: 10 }}>
+          <button onClick={() => { setName(""); setStep(2); }} className="g" style={{ flex: 1, padding: "11px 0", borderRadius: 12, fontWeight: 600, fontSize: 13.5 }}>Skip</button>
+          <button onClick={() => setStep(2)} className="p" style={{ flex: 1, padding: "11px 0", borderRadius: 12, fontWeight: 600, fontSize: 13.5 }}>Continue</button>
+        </div>
+      </div>
+    </Wrap>
+  );
+  if (step === 2) return (
+    <Wrap>
+      <h2 className="serif" style={{ fontSize: 22, fontWeight: 600, textAlign: "center", margin: "0 0 24px" }}>{name ? `Here is what we'll do together, ${name}` : "Here is what we'll do together"}</h2>
+      {[
+        { icon: "up", t: "Keep track", b: "Write down what comes in and what goes out. A simple picture builds itself as you go." },
+        { icon: "target", t: "Set a goal", b: "Pick something you are saving toward and watch it fill up, a little at a time." },
+        { icon: "book", t: "Learn as you go", b: "Look up any word you do not know. Read a short lesson when you feel like it. Never required." },
+        { icon: "calendar", t: "Stay ahead", b: "Mark payday and bills on a calendar so nothing sneaks up on you." },
+      ].map((f, i) => (
+        <div key={i} style={{ display: "flex", gap: 14, alignItems: "flex-start", marginBottom: 17 }}>
+          <div style={{ width: 38, height: 38, borderRadius: 11, background: C.cream, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Icon name={f.icon} size={18} color={C.sageDark} /></div>
+          <div><div style={{ fontWeight: 600, fontSize: 14.5 }}>{f.t}</div><div style={{ fontSize: 13, color: C.inkSoft, lineHeight: 1.55 }}>{f.b}</div></div>
+        </div>
+      ))}
+      <div style={{ display: "flex", justifyContent: "space-between", marginTop: 26 }}>
+        <button onClick={() => setStep(1)} style={{ background: "none", border: "none", color: C.inkSoft, fontSize: 13, cursor: "pointer" }}>Back</button>
+        <button onClick={() => setStep(3)} className="p" style={{ padding: "10px 22px", borderRadius: 11, fontSize: 13, fontWeight: 600 }}>Continue</button>
+      </div>
+    </Wrap>
+  );
+  if (step === 3) return (
+    <Wrap>
+      <h2 className="serif" style={{ fontSize: 22, fontWeight: 600, textAlign: "center", margin: "0 0 8px" }}>Do you have your numbers handy?</h2>
+      <p style={{ fontSize: 13.5, color: C.inkSoft, textAlign: "center", margin: "0 0 24px" }}>Either answer is a perfectly good place to begin.</p>
+      {[
+        { k: "own", t: "Yes, I'm ready to add them", b: "We'll take you straight to your dashboard so you can log your first one." },
+        { k: "fresh", t: "Not yet, I'm brand new to this", b: "No numbers needed today. We'll show you around instead." },
+      ].map(o => (
+        <button key={o.k} onClick={() => { setPath(o.k); setStep(4); }} className="g" style={{ width: "100%", padding: "17px 18px", borderRadius: 14, textAlign: "left", display: "flex", justifyContent: "space-between", alignItems: "center", border: `1.5px solid ${C.line}`, marginBottom: 10 }}>
+          <div><div style={{ fontWeight: 600, fontSize: 14.5 }}>{o.t}</div><div style={{ fontSize: 12.5, color: C.inkSoft, marginTop: 2 }}>{o.b}</div></div>
+          <Icon name="arrowRight" size={16} color={C.inkSoft} />
+        </button>
+      ))}
+      <div style={{ marginTop: 18 }}><button onClick={() => setStep(2)} style={{ background: "none", border: "none", color: C.inkSoft, fontSize: 13, cursor: "pointer" }}>Back</button></div>
+    </Wrap>
+  );
+  if (path === "own") return (
+    <Wrap>
+      <div style={{ textAlign: "center" }}>
+        <div style={{ fontSize: 42, marginBottom: 14 }}><Icon name="check" size={42} color={C.sageDark} /></div>
+        <h2 className="serif" style={{ fontSize: 22, fontWeight: 600, margin: "0 0 12px" }}>Good. Here is the one button to remember.</h2>
+        <div style={{ background: C.cream, borderRadius: 14, padding: 18, margin: "0 0 18px", border: `1.5px dashed ${C.sage}`, display: "flex", alignItems: "center", justifyContent: "center", gap: 12, flexWrap: "wrap" }}>
+          <div className="p" style={{ padding: "9px 15px", borderRadius: 10, fontSize: 13, fontWeight: 600, display: "flex", alignItems: "center", gap: 6, pointerEvents: "none" }}><Icon name="plus" size={15} color="#fff" /> Add entry</div>
+          <span style={{ fontSize: 12.5, color: C.inkSoft }}>sits at the top of your dashboard</span>
+        </div>
+        <p style={{ fontSize: 13.5, color: C.inkSoft, lineHeight: 1.65, marginBottom: 24 }}>Use it for money coming in and money going out. There are also quick buttons for everyday things like coffee and gas.</p>
+        <button onClick={() => onFinish({ mode: "fresh", name })} className="p" style={{ padding: "12px 32px", borderRadius: 12, fontWeight: 600, fontSize: 14.5 }}>Take me there</button>
+      </div>
+    </Wrap>
+  );
+  return (
+    <Wrap>
+      <h2 className="serif" style={{ fontSize: 22, fontWeight: 600, textAlign: "center", margin: "0 0 12px" }}>That is completely okay.</h2>
+      <p style={{ fontSize: 13.5, color: C.inkSoft, textAlign: "center", lineHeight: 1.7, marginBottom: 20 }}>Plenty of people land here with nothing to enter yet. You can look around using example numbers, or start with a clean page. Whenever your own numbers are ready, this is the button waiting for you.</p>
+      <div style={{ background: C.cream, borderRadius: 14, padding: 16, marginBottom: 22, border: `1.5px dashed ${C.sage}`, display: "flex", alignItems: "center", justifyContent: "center", gap: 12, flexWrap: "wrap" }}>
+        <div className="p" style={{ padding: "8px 14px", borderRadius: 10, fontSize: 13, fontWeight: 600, display: "flex", alignItems: "center", gap: 6, pointerEvents: "none" }}><Icon name="plus" size={15} color="#fff" /> Add entry</div>
+        <span style={{ fontSize: 12.5, color: C.inkSoft }}>top of the dashboard, always there</span>
+      </div>
+      <div style={{ display: "flex", gap: 10 }}>
+        <button onClick={() => onFinish({ mode: "fresh", name })} className="g" style={{ flex: 1, padding: "12px 0", borderRadius: 12, fontWeight: 600, fontSize: 13.5 }}>Start with a blank page</button>
+        <button onClick={() => onFinish({ mode: "demo", name })} className="p" style={{ flex: 1, padding: "12px 0", borderRadius: 12, fontWeight: 600, fontSize: 13.5 }}>Show me an example</button>
+      </div>
+    </Wrap>
+  );
+}
+
+function Dashboard({ state, actions }) {
+  const { transactions, goals, budgets, isDemo, streak, name, unlocked } = state;
+  const [showForm, setShowForm] = useState(false);
+  const [showGoal, setShowGoal] = useState(false);
+  const [form, setForm] = useState({ type: "expense", category: EXPENSE_CATEGORIES[0], amount: "", note: "" });
+  const [goalForm, setGoalForm] = useState({ label: "", target: "" });
+  const [range, setRange] = useState("all");
+
+  const filtered = useMemo(() => range === "all" ? transactions : transactions.filter(t => t.date.slice(0,7) === todayKey().slice(0,7)), [transactions, range]);
+  const totals = useMemo(() => {
+    const income = filtered.filter(t => t.type === "income").reduce((s,t) => s + t.amount, 0);
+    const expense = filtered.filter(t => t.type === "expense").reduce((s,t) => s + t.amount, 0);
+    return { income, expense, balance: income - expense, count: filtered.length };
+  }, [filtered]);
+  const chartData = useMemo(() => {
+    const sorted = [...filtered].sort((a,b) => a.id - b.id);
+    let run = 0;
+    return sorted.map(t => { run += t.type === "income" ? t.amount : -t.amount; return { name: new Date(t.date).toLocaleDateString(undefined, { month: "short", day: "numeric" }), balance: run }; });
+  }, [filtered]);
+  const byCat = useMemo(() => {
+    const m = {};
+    filtered.filter(t => t.type === "expense").forEach(t => { m[t.category] = (m[t.category]||0) + t.amount; });
+    return Object.entries(m).map(([name,value]) => ({ name, value })).sort((a,b) => b.value - a.value);
+  }, [filtered]);
+  const monthCompare = useMemo(() => {
+    const now = new Date(), out = [];
+    for (let i=2;i>=0;i--) {
+      const d = new Date(now.getFullYear(), now.getMonth()-i, 1);
+      const key = d.toISOString().slice(0,7);
+      const inc = transactions.filter(t=>t.date.slice(0,7)===key && t.type==="income").reduce((s,t)=>s+t.amount,0);
+      const exp = transactions.filter(t=>t.date.slice(0,7)===key && t.type==="expense").reduce((s,t)=>s+t.amount,0);
+      out.push({ name: d.toLocaleDateString(undefined,{month:"short"}), In: inc, Out: exp });
+    }
+    return out;
+  }, [transactions]);
+  const enc = encouragementFor(totals);
+  const toneStyle = { good:{bg:C.sage,fg:"#fff"}, steady:{bg:C.blue,fg:"#fff"}, soft:{bg:C.blush,fg:C.ink}, calm:{bg:C.creamDeep,fg:C.inkSoft} }[enc.tone];
+
+  function submitEntry() {
+    const amt = parseFloat(form.amount);
+    if (!amt || amt <= 0) return;
+    actions.addTx({ type: form.type, category: form.category, amount: amt, note: form.note || "" });
+    setForm({ type: form.type, category: form.type === "income" ? INCOME_CATEGORIES[0] : EXPENSE_CATEGORIES[0], amount: "", note: "" });
+    setShowForm(false);
+  }
+  function quickAdd(q) {
+    if (q.amount === 0) { setForm({ type: q.type, category: q.category, amount: "", note: q.label }); setShowForm(true); return; }
+    actions.addTx({ type: q.type, category: q.category, amount: q.amount, note: q.label });
+  }
+  function submitGoal() {
+    const t = parseFloat(goalForm.target);
+    if (!goalForm.label || !t || t<=0) return;
+    actions.addGoal({ label: goalForm.label, target: t });
+    setGoalForm({ label: "", target: "" });
+    setShowGoal(false);
+  }
+  const greeting = (() => {
+    const h = new Date().getHours();
+    const part = h<12?"Good morning":h<18?"Good afternoon":"Good evening";
+    return name ? `${part}, ${name}` : part;
+  })();
+
+  return (
+    <div>
+      {isDemo && (
+        <div style={{ background: C.blue, color:"#fff", padding:"11px 16px", borderRadius:14, marginBottom:16, display:"flex", justifyContent:"space-between", alignItems:"center", fontSize:13, gap:10, flexWrap:"wrap" }}>
+          <span>These are example numbers, here so you can see how everything works.</span>
+          <button onClick={actions.exitDemo} style={{ background:"rgba(255,255,255,.22)", border:"none", color:"#fff", borderRadius:9, padding:"6px 13px", fontSize:12.5, fontWeight:600, cursor:"pointer" }}>Clear and use mine</button>
+        </div>
+      )}
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:18, gap:12, flexWrap:"wrap" }}>
+        <div>
+          <div className="serif" style={{ fontSize:24, fontWeight:600 }}>{greeting}</div>
+          <div style={{ fontSize:12.5, color:C.inkSoft, marginTop:2 }}>{new Date().toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"})}</div>
+        </div>
+        <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+          {streak > 0 && <div style={{ display:"flex", alignItems:"center", gap:6, background:"#fff", borderRadius:11, padding:"8px 13px", boxShadow:"0 1px 3px rgba(58,58,56,.06)" }}><Icon name="flame" size={15} color={C.gold} /><span style={{ fontSize:13, fontWeight:600 }}>{streak} day{streak===1?"":"s"}</span></div>}
+          <button onClick={() => setShowForm(true)} className="p" style={{ borderRadius:11, padding:"10px 16px", fontSize:13.5, fontWeight:600, display:"flex", alignItems:"center", gap:6 }}><Icon name="plus" size={16} color="#fff" /> Add entry</button>
+        </div>
+      </div>
+      <div className="in" style={{ background: toneStyle.bg, color: toneStyle.fg, borderRadius:16, padding:"14px 18px", marginBottom:20, display:"flex", alignItems:"center", gap:11, fontSize:13.5, lineHeight:1.55 }}>
+        <Icon name="heart" size={16} /> {enc.msg}
+      </div>
+      <div style={{ display:"flex", gap:9, marginBottom:20, flexWrap:"wrap" }}>
+        {QUICK_ADD.map(q => (
+          <button key={q.label} onClick={() => quickAdd(q)} className="qa" style={{ background:"#fff", border:`1px solid ${C.line}`, borderRadius:12, padding:"9px 14px", display:"flex", alignItems:"center", gap:7, cursor:"pointer", fontSize:13, fontWeight:500, color:C.ink }}>
+            <Icon name={q.icon} size={15} color={C.inkSoft} /> {q.label} {q.amount>0 && <span style={{ color:C.inkSoft, fontSize:12 }}>{money(q.amount)}</span>}
+          </button>
+        ))}
+      </div>
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))", gap:14, marginBottom:20 }}>
+        {[{label:"LEFT OVER",value:totals.balance,big:true},{label:"CAME IN",value:totals.income,icon:"up"},{label:"WENT OUT",value:totals.expense,icon:"down"}].map(s => (
+          <div key={s.label} className="card" style={{ padding:"18px 22px" }}>
+            <div style={{ display:"flex", alignItems:"center", gap:6, fontSize:11.5, color:C.inkSoft, marginBottom:6, fontWeight:600 }}>{s.icon && <Icon name={s.icon} size={13} />} {s.label}</div>
+            <div className="serif" style={{ fontSize: s.big?27:23, fontWeight:600, color: s.big ? (s.value>=0?C.sageDark:C.blushDark) : C.ink }}>{money(s.value)}</div>
+          </div>
+        ))}
+      </div>
+      <Section title="What you're working toward" sub={goals.length ? "Every entry you log nudges these along." : "Pick one thing. It does not have to be big."} right={<button onClick={() => setShowGoal(true)} className="g" style={{ borderRadius:10, padding:"7px 13px", fontSize:12.5, fontWeight:600 }}>+ New goal</button>}>
+        {goals.length === 0 ? (
+          <div className="card" style={{ padding:22, fontSize:13.5, color:C.inkSoft, lineHeight:1.6 }}>A goal gives your saving a reason. It could be a cushion for surprises, a trip, or a car repair fund. Small counts.</div>
+        ) : (
+          <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(250px,1fr))", gap:14 }}>
+            {goals.map(g => {
+              const pct = Math.min(100, Math.round((g.saved/g.target)*100));
+              const done = g.saved >= g.target;
+              return (
+                <div key={g.id} className="card" style={{ padding:20 }}>
+                  <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:10 }}>
+                    <div><div style={{ fontWeight:600, fontSize:14.5, display:"flex", alignItems:"center", gap:6 }}>{done && <Icon name="party" size={15} color={C.gold} />} {g.label}</div>
+                    <div style={{ fontSize:12.5, color:C.inkSoft, marginTop:2 }}>{money(g.saved)} of {money(g.target)}</div></div>
+                    <button onClick={() => actions.removeGoal(g.id)} style={{ background:"none", border:"none", cursor:"pointer", color:C.line }}><Icon name="trash" size={14} /></button>
+                  </div>
+                  <div style={{ height:9, borderRadius:99, background:C.creamDeep, overflow:"hidden", marginBottom:10 }}>
+                    <div style={{ width:`${pct}%`, height:"100%", borderRadius:99, background: done?C.gold:C.sageDark, transition:"width .5s ease" }} />
+                  </div>
+                  {done ? <div style={{ fontSize:12.5, color:C.gold, fontWeight:600 }}>You did it. Take a second to notice that.</div> : (
+                    <div style={{ display:"flex", gap:7 }}>{[10,25,50].map(a => <button key={a} onClick={() => actions.addToGoal(g.id,a)} className="g" style={{ flex:1, borderRadius:9, padding:"6px 0", fontSize:12, fontWeight:600 }}>+${a}</button>)}</div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Section>
+      <div className="split" style={{ display:"grid", gridTemplateColumns:"1.55fr 1fr", gap:18, marginBottom:22 }}>
+        <div className="card" style={{ padding:22 }}>
+          <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:14, gap:8, flexWrap:"wrap" }}>
+            <h2 className="serif" style={{ fontSize:16.5, fontWeight:600, margin:0 }}>How things have moved</h2>
+            <div style={{ display:"flex", gap:4, background:C.cream, borderRadius:9, padding:3 }}>
+              {[["month","This month"],["all","All time"]].map(([k,l]) => <button key={k} onClick={() => setRange(k)} style={{ border:"none", background: range===k?"#fff":"transparent", borderRadius:7, padding:"5px 11px", fontSize:11.5, fontWeight:600, cursor:"pointer", color: range===k?C.ink:C.inkSoft }}>{l}</button>)}
+            </div>
+          </div>
+          {chartData.length === 0 ? (
+            <div style={{ height:195, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", color:C.inkSoft, fontSize:13.5, textAlign:"center", gap:8 }}><Icon name="sparkles" size={22} />Your line starts the moment you add something.</div>
+          ) : (
+            <BalanceChart data={chartData} />
+          )}
+          <div style={{ marginTop:14, borderTop:`1px solid ${C.line}`, paddingTop:10 }}>
+            {filtered.length === 0 ? <div style={{ fontSize:13, color:C.inkSoft, textAlign:"center", padding:"8px 0" }}>Nothing here yet</div> : [...filtered].reverse().slice(0,6).map(t => (
+              <div key={t.id} className="row" style={{ display:"flex", justifyContent:"space-between", alignItems:"center", padding:"8px 6px", borderRadius:8, fontSize:13 }}>
+                <div style={{ display:"flex", alignItems:"center", gap:10, minWidth:0 }}>
+                  <span style={{ width:8, height:8, borderRadius:99, background: t.type==="income"?C.sageDark:(CAT_COLOR[t.category]||C.blush), flexShrink:0 }} />
+                  <span style={{ fontWeight:500, whiteSpace:"nowrap" }}>{t.category}</span>
+                  {t.note && <span style={{ color:C.inkSoft, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{t.note}</span>}
+                </div>
+                <div style={{ display:"flex", alignItems:"center", gap:10, flexShrink:0 }}>
+                  <span style={{ fontWeight:600, color: t.type==="income"?C.sageDark:C.blushDark }}>{t.type==="income"?"+":"−"}{money(t.amount)}</span>
+                  <button onClick={() => actions.removeTx(t.id)} style={{ background:"none", border:"none", cursor:"pointer", color:C.line }}><Icon name="x" size={13} /></button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="card" style={{ padding:22, display:"flex", flexDirection:"column" }}>
+          <h2 className="serif" style={{ fontSize:16.5, fontWeight:600, margin:"0 0 14px" }}>Where it goes</h2>
+          {byCat.length === 0 ? <div style={{ flex:1, display:"flex", alignItems:"center", justifyContent:"center", color:C.inkSoft, fontSize:13.5, textAlign:"center", padding:20 }}>Once you log some spending, the breakdown shows up here.</div> : (
+            <>
+              <DonutChart data={byCat.map(c => ({ ...c, color: CAT_COLOR[c.name] || C.blue }))} />
+              <div style={{ marginTop:6 }}>
+                {byCat.map(c => {
+                  const cap = budgets[c.name]; const over = cap && c.value>cap; const pct = cap ? Math.min(100,(c.value/cap)*100) : 0;
+                  return (
+                    <div key={c.name} style={{ padding:"6px 0" }}>
+                      <div style={{ display:"flex", justifyContent:"space-between", fontSize:12.5 }}>
+                        <div style={{ display:"flex", alignItems:"center", gap:8 }}><span style={{ width:8, height:8, borderRadius:3, background:CAT_COLOR[c.name]||C.blue }} />{c.name}</div>
+                        <span style={{ fontWeight:600, color: over?C.blushDark:C.ink }}>{money(c.value)}</span>
+                      </div>
+                      {cap && <div style={{ marginTop:4 }}>
+                        <div style={{ height:4, borderRadius:99, background:C.creamDeep, overflow:"hidden" }}><div style={{ width:`${pct}%`, height:"100%", background: over?C.blushDark:C.sage }} /></div>
+                        <div style={{ fontSize:10.5, color:C.inkSoft, marginTop:3 }}>{over ? `A bit past your ${money(cap)} plan. Worth a look, not a worry.` : `${money(cap-c.value)} left of ${money(cap)}`}</div>
+                      </div>}
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+      {transactions.length >= 3 && (
+        <Section title="Month by month" sub="A wider view. Some months are heavier than others, and that is normal.">
+          <div className="card" style={{ padding:22 }}>
+            <MonthBars data={monthCompare} />
+            <div style={{ display:"flex", gap:16, justifyContent:"center", marginTop:10, fontSize:11.5, color:C.inkSoft }}>
+              <div style={{ display:"flex", alignItems:"center", gap:5 }}><span style={{ width:9, height:9, borderRadius:3, background:C.sage }} /> Came in</div>
+              <div style={{ display:"flex", alignItems:"center", gap:5 }}><span style={{ width:9, height:9, borderRadius:3, background:C.blush }} /> Went out</div>
+            </div>
+          </div>
+        </Section>
+      )}
+      {unlocked.length > 0 && (
+        <Section title="Things you've done" sub="Small proof that this is adding up.">
+          <div style={{ display:"flex", gap:10, flexWrap:"wrap" }}>{MILESTONES.filter(m => unlocked.includes(m.id)).map(m => <div key={m.id} className="card pop" style={{ padding:"11px 16px", display:"flex", alignItems:"center", gap:8, fontSize:13, fontWeight:500 }}><Icon name="award" size={15} color={C.gold} /> {m.label}</div>)}</div>
+        </Section>
+      )}
+      {showForm && (
+        <Modal onClose={() => setShowForm(false)} title="Add an entry">
+          <div style={{ display:"flex", gap:8, marginBottom:14 }}>
+            {[["expense","Money out"],["income","Money in"]].map(([k,l]) => <button key={k} onClick={() => setForm(f=>({...f,type:k,category:k==="income"?INCOME_CATEGORIES[0]:EXPENSE_CATEGORIES[0]}))} style={{ flex:1, padding:"10px 0", borderRadius:10, border:`1.5px solid ${form.type===k?C.sageDark:C.line}`, background: form.type===k?C.sageDark:"#fff", color: form.type===k?"#fff":C.ink, fontWeight:600, fontSize:13, cursor:"pointer" }}>{l}</button>)}
+          </div>
+          <Field label="What kind"><select value={form.category} onChange={e=>setForm(f=>({...f,category:e.target.value}))} style={inputStyle}>{(form.type==="income"?INCOME_CATEGORIES:EXPENSE_CATEGORIES).map(c=><option key={c}>{c}</option>)}</select></Field>
+          <Field label="How much"><input type="number" value={form.amount} onChange={e=>setForm(f=>({...f,amount:e.target.value}))} placeholder="0.00" style={inputStyle} /></Field>
+          <Field label="A short note, if you want"><input value={form.note} onChange={e=>setForm(f=>({...f,note:e.target.value}))} placeholder="Groceries, rent, anything" style={inputStyle} /></Field>
+          <ModalButtons onCancel={() => setShowForm(false)} onSave={submitEntry} saveLabel="Add it" />
+        </Modal>
+      )}
+      {showGoal && (
+        <Modal onClose={() => setShowGoal(false)} title="Set a goal">
+          <p style={{ fontSize:13, color:C.inkSoft, marginTop:-6, marginBottom:16, lineHeight:1.55 }}>Name something you are saving toward and how much it takes.</p>
+          <Field label="What is it for"><input value={goalForm.label} onChange={e=>setGoalForm(f=>({...f,label:e.target.value}))} placeholder="Emergency cushion" style={inputStyle} /></Field>
+          <Field label="How much do you need"><input type="number" value={goalForm.target} onChange={e=>setGoalForm(f=>({...f,target:e.target.value}))} placeholder="500" style={inputStyle} /></Field>
+          <ModalButtons onCancel={() => setShowGoal(false)} onSave={submitGoal} saveLabel="Create goal" />
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function Learn({ budgets, setBudget }) {
+  const [q, setQ] = useState("");
+  const [tip, setTip] = useState(0);
+  const [open, setOpen] = useState(null);
+  const [done, setDone] = useState([]);
+  const list = GLOSSARY.filter(g => g.term.toLowerCase().includes(q.toLowerCase()) || g.def.toLowerCase().includes(q.toLowerCase())).sort((a,b)=>a.term.localeCompare(b.term));
+  return (
+    <div>
+      <div style={{ marginBottom:22 }}><h1 className="serif" style={{ fontSize:25, fontWeight:600, margin:"0 0 5px" }}>Learn</h1><p style={{ fontSize:13.5, color:C.inkSoft, margin:0 }}>Look up a word, read something short, or just browse. Nothing here is required.</p></div>
+      <div className="split" style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:18, marginBottom:20 }}>
+        <div className="card" style={{ padding:22 }}>
+          <h2 className="serif" style={{ fontSize:16.5, fontWeight:600, margin:"0 0 13px" }}>Look up a word</h2>
+          <div style={{ position:"relative", marginBottom:12 }}><Icon name="search" size={15} color={C.inkSoft} /><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Try interest, or equity" style={{ ...inputStyle, marginTop: 6 }} /></div>
+          <div style={{ maxHeight:330, overflowY:"auto", paddingRight:4 }}>
+            {list.length === 0 ? <div style={{ fontSize:13, color:C.inkSoft, padding:"12px 0", lineHeight:1.6 }}>Nothing matches that yet. Try a shorter word, or clear the box to browse.</div> : list.map(g => (
+              <div key={g.term} style={{ padding:"11px 0", borderBottom:`1px solid ${C.line}` }}><div style={{ fontWeight:600, fontSize:13.5, color:C.sageDark }}>{g.term}</div><div style={{ fontSize:12.5, color:C.inkSoft, lineHeight:1.55, marginTop:2 }}>{g.def}</div></div>
+            ))}
+          </div>
+        </div>
+        <div>
+          <div className="card" style={{ padding:22, background:`linear-gradient(140deg,#fff,${C.cream})`, marginBottom:18 }}>
+            <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:13 }}>
+              <div style={{ display:"flex", alignItems:"center", gap:8 }}><Icon name="bulb" size={16} color={C.sageDark} /><h2 className="serif" style={{ fontSize:16, fontWeight:600, margin:0 }}>Something to sit with</h2></div>
+              <div style={{ display:"flex", gap:6 }}><button onClick={()=>setTip((tip-1+TIPS.length)%TIPS.length)} className="g" style={{ borderRadius:8, padding:5 }}><Icon name="chevronLeft" size={14} /></button><button onClick={()=>setTip((tip+1)%TIPS.length)} className="g" style={{ borderRadius:8, padding:5 }}><Icon name="chevronRight" size={14} /></button></div>
+            </div>
+            <div key={tip} className="in">
+              <div className="serif" style={{ fontSize:16, fontWeight:600, marginBottom:6, color:C.sageDark }}>{TIPS[tip].title}</div>
+              <div style={{ fontSize:13.5, lineHeight:1.65, color:C.inkSoft }}>{TIPS[tip].body}</div>
+              {TIPS[tip].from && <div style={{ fontSize:11.5, color:C.inkSoft, marginTop:10, paddingTop:9, borderTop:`1px solid ${C.line}`, fontStyle:"italic" }}>{TIPS[tip].from}</div>}
+              <div style={{ fontSize:11, color:C.inkSoft, marginTop:8 }}>{tip+1} of {TIPS.length}</div>
+            </div>
+          </div>
+          <div className="card" style={{ padding:22 }}>
+            <h2 className="serif" style={{ fontSize:16, fontWeight:600, margin:"0 0 6px" }}>Spending plans</h2>
+            <p style={{ fontSize:12.5, color:C.inkSoft, marginTop:0, marginBottom:14, lineHeight:1.55 }}>Set a soft monthly limit for any category. Going over is information, not failure.</p>
+            {EXPENSE_CATEGORIES.slice(0,5).map(cat => (
+              <div key={cat} style={{ display:"flex", justifyContent:"space-between", alignItems:"center", padding:"7px 0", fontSize:13 }}>
+                <span>{cat}</span><input type="number" value={budgets[cat]||""} onChange={e=>setBudget(cat,e.target.value)} placeholder="none" style={{ width:92, padding:"6px 9px", borderRadius:8, border:`1px solid ${C.line}`, fontSize:12.5, textAlign:"right" }} />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="card" style={{ padding:22 }}>
+        <h2 className="serif" style={{ fontSize:16.5, fontWeight:600, margin:"0 0 4px" }}>Short reads</h2>
+        <p style={{ fontSize:12.5, color:C.inkSoft, marginTop:0, marginBottom:14 }}>{done.length} of {LESSONS.length} read. No rush.</p>
+        {LESSONS.map((l,i) => (
+          <div key={i} style={{ border:`1px solid ${C.line}`, borderRadius:14, marginBottom:9, overflow:"hidden" }}>
+            <button onClick={() => { setOpen(open===i?null:i); if(!done.includes(i)) setDone(d=>[...d,i]); }} style={{ width:"100%", background: open===i?C.cream:"#fff", border:"none", padding:"14px 16px", display:"flex", justifyContent:"space-between", alignItems:"center", cursor:"pointer", textAlign:"left" }}>
+              <div style={{ display:"flex", alignItems:"center", gap:10 }}>{done.includes(i) && <Icon name="check" size={15} color={C.sage} />}<div><div style={{ fontWeight:600, fontSize:14 }}>{l.title}</div><div style={{ fontSize:11.5, color:C.inkSoft }}>{l.minutes} min read</div></div></div>
+              <Icon name="chevronRight" size={16} color={C.inkSoft} />
+            </button>
+            {open===i && <div className="in" style={{ padding:"0 16px 18px", fontSize:13.5, lineHeight:1.75, color:C.inkSoft, whiteSpace:"pre-line" }}>{l.content}</div>}
+          </div>
+        ))}
+      </div>
+      <div style={{ marginTop:18, display:"flex", gap:8, alignItems:"flex-start", fontSize:11.5, color:C.inkSoft, lineHeight:1.6, padding:"0 4px" }}><Icon name="sparkles" size={13} /><span>Everything here is general education, not financial advice. For decisions about your specific situation, a licensed professional is worth the conversation.</span></div>
+    </div>
+  );
+}
+
+function CalendarPage({ events, actions }) {
+  const [offset, setOffset] = useState(0);
+  const [sel, setSel] = useState(null);
+  const [form, setForm] = useState({ title:"", kind:"bill", amount:"", repeat:false });
+  const today = new Date();
+  const view = new Date(today.getFullYear(), today.getMonth()+offset, 1);
+  const y = view.getFullYear(), m = view.getMonth();
+  const first = new Date(y,m,1).getDay();
+  const total = new Date(y,m+1,0).getDate();
+  const key = d => `${y}-${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+  const evOn = d => events.filter(e => e.date === key(d) || (e.repeat && Number(e.date.slice(8)) === d));
+  const kindColor = { payday:C.sageDark, bill:C.blush, other:C.blue };
+  const kindLabel = { payday:"Payday", bill:"Bill", other:"Other" };
+  const upcoming = [...events].filter(e => new Date(e.date) >= new Date(new Date().toDateString())).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,7);
+  const cells = [...Array(first).fill(null), ...Array.from({length:total},(_,i)=>i+1)];
+  function save() { if (!form.title) return; actions.addEvent({ title: form.title, kind: form.kind, date: sel, amount: parseFloat(form.amount)||0, repeat: form.repeat }); setSel(null); }
+  return (
+    <div>
+      <div style={{ marginBottom:22 }}><h1 className="serif" style={{ fontSize:25, fontWeight:600, margin:"0 0 5px" }}>Calendar</h1><p style={{ fontSize:13.5, color:C.inkSoft, margin:0 }}>Mark payday and bills so nothing catches you off guard. Tap any day to add something.</p></div>
+      <div className="split" style={{ display:"grid", gridTemplateColumns:"1.4fr 1fr", gap:18 }}>
+        <div className="card" style={{ padding:22 }}>
+          <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:16 }}>
+            <button onClick={()=>setOffset(o=>o-1)} className="g" style={{ borderRadius:9, padding:7 }}><Icon name="chevronLeft" size={15} /></button>
+            <h2 className="serif" style={{ fontSize:16.5, fontWeight:600, margin:0 }}>{view.toLocaleDateString(undefined,{month:"long",year:"numeric"})}</h2>
+            <button onClick={()=>setOffset(o=>o+1)} className="g" style={{ borderRadius:9, padding:7 }}><Icon name="chevronRight" size={15} /></button>
+          </div>
+          <div style={{ display:"grid", gridTemplateColumns:"repeat(7,1fr)", gap:5, marginBottom:6 }}>{["S","M","T","W","T","F","S"].map((d,i)=><div key={i} style={{ textAlign:"center", fontSize:10.5, color:C.inkSoft, fontWeight:700 }}>{d}</div>)}</div>
+          <div style={{ display:"grid", gridTemplateColumns:"repeat(7,1fr)", gap:5 }}>
+            {cells.map((d,i) => {
+              if (!d) return <div key={i} />;
+              const evs = evOn(d); const isToday = d===today.getDate() && m===today.getMonth() && y===today.getFullYear();
+              return (
+                <div key={i} onClick={()=>{setSel(key(d)); setForm({title:"",kind:"bill",amount:"",repeat:false});}} className="day" style={{ borderRadius:10, padding:"6px 3px", minHeight:50, cursor:"pointer", border: isToday?`1.5px solid ${C.sageDark}`:`1px solid ${C.line}`, background: isToday?C.cream:"#fff", display:"flex", flexDirection:"column", alignItems:"center", gap:4 }}>
+                  <span style={{ fontSize:12, fontWeight: isToday?700:500, color: isToday?C.sageDark:C.ink }}>{d}</span>
+                  <div style={{ display:"flex", gap:2, flexWrap:"wrap", justifyContent:"center" }}>{evs.slice(0,3).map((e,j)=><span key={j} style={{ width:5, height:5, borderRadius:99, background:kindColor[e.kind] }} />)}</div>
+                </div>
+              );
+            })}
+          </div>
+          <div style={{ display:"flex", gap:14, marginTop:14, fontSize:11.5, color:C.inkSoft }}>{Object.entries(kindLabel).map(([k,l])=><div key={k} style={{ display:"flex", alignItems:"center", gap:5 }}><span style={{ width:7, height:7, borderRadius:99, background:kindColor[k] }} /> {l}</div>)}</div>
+        </div>
+        <div className="card" style={{ padding:22 }}>
+          <h2 className="serif" style={{ fontSize:16.5, fontWeight:600, margin:"0 0 13px" }}>Coming up</h2>
+          {upcoming.length===0 ? <div style={{ fontSize:13, color:C.inkSoft, lineHeight:1.6 }}>Nothing scheduled yet. Rent, phone bill, and payday are good first ones to add.</div> : upcoming.map(e => {
+            const days = Math.ceil((new Date(e.date+"T00:00") - new Date(new Date().toDateString()))/86400000);
+            return (
+              <div key={e.id} style={{ display:"flex", justifyContent:"space-between", alignItems:"center", padding:"10px 0", borderBottom:`1px solid ${C.line}`, fontSize:13 }}>
+                <div style={{ display:"flex", alignItems:"center", gap:9 }}>
+                  <span style={{ width:8, height:8, borderRadius:99, background:kindColor[e.kind], flexShrink:0 }} />
+                  <div><div style={{ fontWeight:500 }}>{e.title}{e.amount>0 && <span style={{ color:C.inkSoft, fontWeight:400 }}> · {money(e.amount)}</span>}</div><div style={{ fontSize:11.5, color:C.inkSoft }}>{days===0?"Today":days===1?"Tomorrow":`In ${days} days`}</div></div>
+                </div>
+                <button onClick={()=>actions.removeEvent(e.id)} style={{ background:"none", border:"none", cursor:"pointer", color:C.line }}><Icon name="x" size={13} /></button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      {sel && (
+        <Modal onClose={()=>setSel(null)} title={`Add to ${new Date(sel+"T00:00").toLocaleDateString(undefined,{month:"long",day:"numeric"})}`}>
+          <div style={{ display:"flex", gap:6, marginBottom:14 }}>{Object.entries(kindLabel).map(([k,l]) => <button key={k} onClick={()=>setForm(f=>({...f,kind:k}))} style={{ flex:1, padding:"8px 0", borderRadius:9, border:`1.5px solid ${form.kind===k?C.sageDark:C.line}`, background: form.kind===k?C.sageDark:"#fff", color: form.kind===k?"#fff":C.ink, fontSize:12, fontWeight:600, cursor:"pointer" }}>{l}</button>)}</div>
+          <Field label="What is it"><input value={form.title} onChange={e=>setForm(f=>({...f,title:e.target.value}))} placeholder="Rent due" style={inputStyle} /></Field>
+          <Field label="How much, if you know"><input type="number" value={form.amount} onChange={e=>setForm(f=>({...f,amount:e.target.value}))} placeholder="optional" style={inputStyle} /></Field>
+          <label style={{ display:"flex", alignItems:"center", gap:8, fontSize:13, color:C.inkSoft, marginBottom:16, cursor:"pointer" }}><input type="checkbox" checked={form.repeat} onChange={e=>setForm(f=>({...f,repeat:e.target.checked}))} /> Happens on this day every month</label>
+          <ModalButtons onCancel={()=>setSel(null)} onSave={save} saveLabel="Save" />
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function MyFinancePal() {
+  const [loaded, setLoaded] = useState(false);
+  const [onboarded, setOnboarded] = useState(false);
+  const [page, setPage] = useState("dashboard");
+  const [name, setName] = useState("");
+  const [transactions, setTransactions] = useState([]);
+  const [events, setEvents] = useState([]);
+  const [goals, setGoals] = useState([]);
+  const [budgets, setBudgets] = useState({});
+  const [isDemo, setIsDemo] = useState(false);
+  const [streak, setStreak] = useState(0);
+  const [lastDay, setLastDay] = useState(null);
+  const [unlocked, setUnlocked] = useState([]);
+  const [toast, setToast] = useState(null);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("mfp:v2");
+      const s = raw ? JSON.parse(raw) : null;
+      if (s) {
+        setOnboarded(!!s.onboarded); setName(s.name||""); setTransactions(s.transactions||[]);
+        setEvents(s.events||[]); setGoals(s.goals||[]); setBudgets(s.budgets||{});
+        setIsDemo(!!s.isDemo); setUnlocked(s.unlocked||[]);
+        const last = s.lastDay, t = todayKey(), yest = new Date(Date.now()-86400000).toISOString().slice(0,10);
+        if (last===t || last===yest) { setStreak(s.streak||1); setLastDay(last); } else { setStreak(0); setLastDay(null); }
+      }
+    } catch (e) {}
+    setLoaded(true);
+  }, []);
+  useEffect(() => {
+    if (!loaded) return;
+    const t = setTimeout(() => {
+      try { localStorage.setItem("mfp:v2", JSON.stringify({ onboarded,name,transactions,events,goals,budgets,isDemo,streak,lastDay,unlocked })); } catch(e) {}
+    }, 350);
+    return () => clearTimeout(t);
+  }, [onboarded,name,transactions,events,goals,budgets,isDemo,streak,lastDay,unlocked,loaded]);
+  useEffect(() => {
+    if (!loaded || !onboarded) return;
+    const income = transactions.filter(t=>t.type==="income").reduce((s,t)=>s+t.amount,0);
+    const expense = transactions.filter(t=>t.type==="expense").reduce((s,t)=>s+t.amount,0);
+    const saved = transactions.filter(t=>t.category==="Saving").reduce((s,t)=>s+t.amount,0);
+    const snapshot = { txCount: transactions.length, streak, balance: income-expense, saved, goalHit: goals.some(g=>g.saved>=g.target) };
+    const newly = MILESTONES.filter(m => !unlocked.includes(m.id) && m.test(snapshot));
+    if (newly.length) { setUnlocked(u=>[...u,...newly.map(m=>m.id)]); setToast(newly[0].label); setTimeout(()=>setToast(null),3600); }
+  }, [transactions,goals,streak,loaded,onboarded]);
+
+  function touchStreak() {
+    const t = todayKey();
+    if (lastDay===t) return;
+    const yest = new Date(Date.now()-86400000).toISOString().slice(0,10);
+    setStreak(s => lastDay===yest ? s+1 : 1);
+    setLastDay(t);
+  }
+  const actions = {
+    addTx: tx => { setTransactions(p=>[...p,{...tx,id:Date.now()+Math.random(),date:new Date().toISOString()}]); touchStreak(); },
+    removeTx: id => setTransactions(p=>p.filter(t=>t.id!==id)),
+    addGoal: g => setGoals(p=>[...p,{...g,id:Date.now(),saved:0}]),
+    removeGoal: id => setGoals(p=>p.filter(g=>g.id!==id)),
+    addToGoal: (id,amt) => { setGoals(p=>p.map(g=>g.id===id?{...g,saved:g.saved+amt}:g)); touchStreak(); },
+    addEvent: e => setEvents(p=>[...p,{...e,id:Date.now()}]),
+    removeEvent: id => setEvents(p=>p.filter(e=>e.id!==id)),
+    exitDemo: () => { setIsDemo(false); setTransactions([]); setUnlocked([]); },
+  };
+  function setBudget(cat,val) {
+    const n = parseFloat(val);
+    setBudgets(b => { const next={...b}; if(!n||n<=0) delete next[cat]; else next[cat]=n; return next; });
+  }
+  function finish({ mode, name:n }) {
+    setName(n||""); setOnboarded(true);
+    if (mode==="demo") { setTransactions(demoTransactions()); setIsDemo(true); }
+  }
+
+  if (!loaded) return <div style={{ minHeight:"100vh", background:C.cream }} />;
+  if (!onboarded) return <Onboarding onFinish={finish} />;
+
+  const tabs = [{id:"dashboard",label:"Home",icon:"home"},{id:"learn",label:"Learn",icon:"book"},{id:"calendar",label:"Calendar",icon:"calendar"}];
+  return (
+    <div style={{ minHeight:"100vh" }}>
+      <div style={{ maxWidth:1080, margin:"0 auto", padding:"26px 22px 90px" }}>
+        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:28, gap:14, flexWrap:"wrap" }}>
+          <Logo />
+          <div style={{ display:"flex", gap:5, background:"#fff", borderRadius:14, padding:4, boxShadow:"0 1px 3px rgba(58,58,56,.06)" }}>
+            {tabs.map(t => <button key={t.id} onClick={()=>setPage(t.id)} style={{ display:"flex", alignItems:"center", gap:6, padding:"9px 15px", borderRadius:10, border:"none", background: page===t.id?C.sageDark:"transparent", color: page===t.id?"#fff":C.inkSoft, fontSize:13, fontWeight:600, cursor:"pointer" }}><Icon name={t.icon} size={15} /> {t.label}</button>)}
+          </div>
+        </div>
+        <div key={page} className="in">
+          {page==="dashboard" && <Dashboard state={{transactions,goals,budgets,isDemo,streak,name,unlocked}} actions={actions} />}
+          {page==="learn" && <Learn budgets={budgets} setBudget={setBudget} />}
+          {page==="calendar" && <CalendarPage events={events} actions={actions} />}
+        </div>
+        <div style={{ textAlign:"center", marginTop:50, fontSize:11.5, color:C.inkSoft, lineHeight:1.7 }}>MyFinancePal is a personal tracking tool for learning, not financial advice.<br />Your entries stay on your own device.</div>
+      </div>
+      {toast && <div className="pop" style={{ position:"fixed", bottom:26, left:"50%", transform:"translateX(-50%)", background:C.ink, color:"#fff", padding:"13px 22px", borderRadius:14, display:"flex", alignItems:"center", gap:10, fontSize:13.5, fontWeight:500, zIndex:80, boxShadow:"0 8px 30px rgba(0,0,0,.2)" }}><Icon name="award" size={16} color={C.gold} /> {toast}</div>}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<MyFinancePal />);
+</script>
+</body>
+</html>
